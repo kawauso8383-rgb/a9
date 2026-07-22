@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>カレンダー＆ポータルアプリ</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+    body { padding: 15px; background: #f5f6f8; color: #333; }
+    .container { display: flex; flex-direction: column; gap: 15px; max-width: 1200px; margin: 0 auto; }
+    
+    .top-section { display: flex; gap: 15px; }
+    .calendar-section { flex: 1.2; background: #fff; padding: 15px; border-radius: 8px; border: 1px solid #ccc; }
+    .header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .header h2 { font-size: 24px; }
+    .header button { padding: 4px 10px; cursor: pointer; border: 1px solid #aaa; background: #fff; border-radius: 4px; }
+    
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid #ccc; border-left: 1px solid #ccc; }
+    .cell { border-right: 1px solid #ccc; border-bottom: 1px solid #ccc; min-height: 90px; padding: 4px; font-size: 14px; position: relative; cursor: pointer; display: flex; flex-direction: column; }
+    .cell.header-cell { min-height: auto; text-align: center; font-weight: bold; padding: 6px 0; background: #f0f0f0; display: block; }
+    .cell.header-cell.sat { color: #0066cc; }
+    .cell.header-cell.sun { color: #cc0000; }
+    .cell.sat { background: #f4f8fc; }
+    .cell.sun { background: #fcf4f4; }
+    .cell.other-month { background: #e0e0e0; opacity: 0.5; }
+    .cell.selected { border: 3px solid #f5b000 !important; background: #ffffd8; z-index: 10; }
+    
+    .date-num { font-weight: bold; margin-bottom: 2px; }
+    .cell-inputs { display: flex; flex-direction: column; gap: 2px; margin-top: auto; }
+    .cell-input-row { border-bottom: 1px dashed #ccc; width: 100%; }
+    .cell-input-row:last-child { border-bottom: none; }
+    .cell-input-row input { width: 100%; border: none; background: transparent; font-size: 11px; text-align: center; outline: none; }
+
+    .detail-section { flex: 0.8; display: flex; flex-direction: column; gap: 10px; }
+    .clock-display { text-align: right; font-weight: bold; font-size: 16px; margin-bottom: 5px; color: #333; }
+    .day-card { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 10px; }
+    .day-card h3 { font-size: 16px; margin-bottom: 8px; border-bottom: 1px solid #000; padding-bottom: 4px; }
+    
+    .table-grid { display: grid; grid-template-columns: 40px repeat(4, 1fr); gap: 2px; text-align: center; font-size: 12px; }
+    .table-grid div { padding: 4px 0; }
+    .th { font-weight: bold; background: #f0f0f0; }
+    .input-box { width: 100%; border: 1px solid #ccc; text-align: center; font-size: 14px; padding: 2px; }
+
+    .save-btn { width: 100%; padding: 12px; background: #3498db; color: #fff; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: auto; }
+    .save-btn:hover { background: #2980b9; }
+
+    /* 下部：アプリアイコンエリア */
+    .app-dock {
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 12px;
+      padding: 15px;
+      display: flex;
+      gap: 25px;
+      align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .dock-title { font-size: 12px; color: #888; font-weight: bold; margin-bottom: 8px; }
+    .app-icon-list { display: flex; gap: 20px; }
+    
+    .app-icon {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    .app-icon:hover { transform: scale(1.08); }
+    .icon-box {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      color: #fff;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    .icon-label { font-size: 12px; font-weight: bold; color: #444; }
+
+    .bg-custom { background: #6366f1; }
+    .bg-weather { background: #38bdf8; }
+    .bg-google { background: #ea4335; }
+
+    /* ポップアップ（モーダル）ウィンドウ：左寄せ・サイズ縮小版 */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(0,0,0,0.4);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-window {
+      background: #fff;
+      width: 55%;
+      max-width: 550px;
+      height: 80vh;
+      margin-right: auto;
+      margin-left: 20px;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      animation: popIn 0.2s ease-out;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.9); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .modal-header {
+      background: #f0f0f0;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #ddd;
+    }
+    .modal-title { font-weight: bold; font-size: 16px; }
+    .close-btn { background: none; border: none; font-size: 20px; cursor: pointer; color: #666; }
+    .modal-body { flex: 1; padding: 15px; overflow-y: auto; background: #fafafa; }
+
+    /* 天気アプリUI */
+    .weather-container { display: flex; flex-direction: column; gap: 15px; }
+    .weather-location { font-size: 18px; font-weight: bold; color: #0284c7; }
+    .weather-today-box { display: flex; gap: 15px; background: linear-gradient(135deg, #38bdf8, #0284c7); color: #fff; padding: 15px; border-radius: 12px; }
+    .today-card { flex: 1; background: rgba(255,255,255,0.15); padding: 12px; border-radius: 8px; text-align: center; }
+    .today-title { font-size: 14px; opacity: 0.9; margin-bottom: 4px; }
+    .today-icon { font-size: 32px; margin: 4px 0; }
+    .today-temp { font-size: 20px; font-weight: bold; }
+    .temp-max { color: #ffdddd; }
+    .temp-min { color: #ddf0ff; }
+    .hourly-title { font-size: 14px; font-weight: bold; color: #555; margin-bottom: 8px; }
+    .hourly-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+    .hourly-card { min-width: 65px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 4px; text-align: center; font-size: 12px; }
+    .hourly-time { color: #64748b; margin-bottom: 4px; }
+    .hourly-icon { font-size: 20px; margin: 2px 0; }
+    .hourly-temp { font-weight: bold; color: #1e293b; }
+    .hourly-rain { color: #0284c7; font-size: 11px; margin-top: 2px; }
+
+    /* Google検索 */
+    .google-search-box { display: flex; gap: 10px; margin-top: 20px; }
+    .google-search-box input { flex: 1; padding: 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
+    .google-search-box button { padding: 12px 24px; background: #4285F4; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="top-section">
+    <div class="calendar-section">
+      <div class="header">
+        <h2 id="monthLabel">7月</h2>
+        <button onclick="changeMonth(-1)">◀前月</button>
+        <button onclick="changeMonth(1)">次月▶</button>
+      </div>
+      <div class="grid" id="calendarGrid"></div>
+    </div>
+
+    <div class="detail-section">
+      <div class="clock-display" id="clock">7月21日(火) 1:05 PM</div>
+      <div id="detailCards"></div>
+      <button class="save-btn" onclick="saveToSpreadsheet()">データを保存する</button>
+    </div>
+  </div>
+
+  <div class="app-dock">
+    <div>
+      <div class="dock-title">ミニアプリ</div>
+      <div class="app-icon-list">
+        <div class="app-icon" onclick="openApp('custom')">
+          <div class="icon-box bg-custom">📱</div>
+          <span class="icon-label">自作アプリ</span>
+        </div>
+        <div class="app-icon" onclick="openApp('weather')">
+          <div class="icon-box bg-weather">🌤️</div>
+          <span class="icon-label">久御山町の天気</span>
+        </div>
+        <div class="app-icon" onclick="openApp('google')">
+          <div class="icon-box bg-google">🔍</div>
+          <span class="icon-label">Google検索</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-window">
+    <div class="modal-header">
+      <span class="modal-title" id="modalTitle">アプリ名</span>
+      <button class="close-btn" onclick="closeApp()">✖</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+  const GAS_API_URL = "https://script.google.com/macros/s/AKfycbz2aGDAAZpSbi0Q6de5xQZHZhOs-pfyVMh9LMk1GO1gZf8GR6WC39hCYGkGVAh-zgC9/exec"; // ★ここにGASのURLを貼り付け！
+
+  let currentDate = new Date();
+  let selectedDateStr = formatDate(new Date());
+  let appData = {};
+
+  window.onload = async () => {
+    updateClock();
+    setInterval(updateClock, 1000);
+    await fetchData();
+    renderCalendar();
+    renderDetails();
+
+    setInterval(async () => {
+      if (!document.activeElement || document.activeElement.tagName !== 'INPUT') {
+        await fetchData();
+        renderCalendar();
+        renderDetails();
+      }
+    }, 10000);
+  };
+
+  function updateClock() {
+    const now = new Date();
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+    const dw = dayNames[now.getDay()];
+    const timeStr = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    document.getElementById('clock').innerText = `${m}月${d}日(${dw}) ${timeStr}`;
+  }
+
+  function formatDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  async function fetchData() {
+    if (!GAS_API_URL || GAS_API_URL.includes("YOUR_GAS")) return;
+    try {
+      const res = await fetch(GAS_API_URL);
+      appData = await res.json();
+    } catch (e) {
+      console.error("データ取得失敗:", e);
+    }
+  }
+
+  function renderCalendar() {
+    const grid = document.getElementById('calendarGrid');
+    grid.innerHTML = '';
+    
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+    document.getElementById('monthLabel').innerText = `${month + 1}月`;
+
+    const headers = ['月', '火', '水', '木', '金', '土', '日'];
+    headers.forEach((h, idx) => {
+      const div = document.createElement('div');
+      div.className = `cell header-cell ${idx === 5 ? 'sat' : ''} ${idx === 6 ? 'sun' : ''}`;
+      div.innerText = h;
+      grid.appendChild(div);
+    });
+
+    const firstDay = new Date(year, month, 1);
+    let startDayIdx = firstDay.getDay() - 1;
+    if (startDayIdx === -1) startDayIdx = 6;
+
+    const lastDate = new Date(year, month + 1, 0).getDate();
+
+    for (let i = 0; i < startDayIdx; i++) {
+      const empty = document.createElement('div');
+      empty.className = 'cell other-month';
+      grid.appendChild(empty);
+    }
+
+    for (let d = 1; d <= lastDate; d++) {
+      const dateObj = new Date(year, month, d);
+      const dateStr = formatDate(dateObj);
+      const dayIdx = (startDayIdx + d - 1) % 7;
+
+      const cell = document.createElement('div');
+      cell.className = `cell ${dayIdx === 5 ? 'sat' : ''} ${dayIdx === 6 ? 'sun' : ''} ${dateStr === selectedDateStr ? 'selected' : ''}`;
+      
+      const dateNum = document.createElement('div');
+      dateNum.className = 'date-num';
+      dateNum.innerText = d;
+      cell.appendChild(dateNum);
+
+      const inputsDiv = document.createElement('div');
+      inputsDiv.className = 'cell-inputs';
+      const memoArr = appData[dateStr]?.memo || ['', '', ''];
+
+      [0, 1, 2].forEach(idx => {
+        const row = document.createElement('div');
+        row.className = 'cell-input-row';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = memoArr[idx] || '';
+        input.onclick = (e) => e.stopPropagation();
+        input.oninput = (e) => {
+          if (!appData[dateStr]) appData[dateStr] = { AM: {}, PM: {}, memo: ['', '', ''] };
+          if (!appData[dateStr].memo) appData[dateStr].memo = ['', '', ''];
+          appData[dateStr].memo[idx] = e.target.value;
+        };
+
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const allInputs = Array.from(document.querySelectorAll('input'));
+            const currentIndex = allInputs.indexOf(e.target);
+            if (currentIndex > -1 && currentIndex + 1 < allInputs.length) {
+              allInputs[currentIndex + 1].focus();
+              allInputs[currentIndex + 1].select();
+            }
+          }
+        };
+
+        row.appendChild(input);
+        inputsDiv.appendChild(row);
+      });
+      cell.appendChild(inputsDiv);
+
+      cell.onclick = () => {
+        selectedDateStr = dateStr;
+        renderCalendar();
+        renderDetails();
+      };
+
+      grid.appendChild(cell);
+    }
+  }
+
+  function changeMonth(diff) {
+    currentDate.setMonth(currentDate.getMonth() + diff);
+    renderCalendar();
+  }
+
+  function renderDetails() {
+    const container = document.getElementById('detailCards');
+    container.innerHTML = '';
+
+    const baseDate = new Date(selectedDateStr);
+    const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+
+    for (let i = 0; i < 3; i++) {
+      const targetDate = new Date(baseDate);
+      targetDate.setDate(baseDate.getDate() + i);
+      const dateStr = formatDate(targetDate);
+      
+      const m = targetDate.getMonth() + 1;
+      const d = targetDate.getDate();
+      const dw = dayNames[targetDate.getDay()];
+
+      const card = document.createElement('div');
+      card.className = 'day-card';
+      card.innerHTML = `
+        <h3>${m}月${d}日(${dw})</h3>
+        <div class="table-grid">
+          <div></div><div class="th">H</div><div class="th">R</div><div class="th">D</div><div class="th">K</div>
+          <div class="th">AM</div>
+          ${['H','R','D','K'].map(col => `
+            <div>
+              <input class="input-box" value="${appData[dateStr]?.AM?.[col] || ''}" 
+                oninput="updateDetailData('${dateStr}', 'AM', '${col}', this.value)"
+                onkeydown="handleEnterKey(event)">
+            </div>`).join('')}
+          <div class="th">PM</div>
+          ${['H','R','D','K'].map(col => `
+            <div>
+              <input class="input-box" value="${appData[dateStr]?.PM?.[col] || ''}" 
+                oninput="updateDetailData('${dateStr}', 'PM', '${col}', this.value)"
+                onkeydown="handleEnterKey(event)">
+            </div>`).join('')}
+        </div>
+      `;
+      container.appendChild(card);
+    }
+  }
+
+  function handleEnterKey(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const inputs = Array.from(document.querySelectorAll('.detail-section input.input-box'));
+      const currentIndex = inputs.indexOf(e.target);
+      if (currentIndex > -1 && currentIndex + 1 < inputs.length) {
+        inputs[currentIndex + 1].focus();
+        inputs[currentIndex + 1].select();
+      }
+    }
+  }
+
+  function updateDetailData(dateStr, slot, col, val) {
+    if (!appData[dateStr]) appData[dateStr] = { AM: {}, PM: {}, memo: ['', '', ''] };
+    if (!appData[dateStr][slot]) appData[dateStr][slot] = {};
+    appData[dateStr][slot][col] = val;
+  }
+
+  async function saveToSpreadsheet() {
+    if (!GAS_API_URL || GAS_API_URL.includes("YOUR_GAS")) {
+      alert("GASのURLが設定されていません。");
+      return;
+    }
+
+    const payload = [];
+    Object.keys(appData).forEach(dateStr => {
+      if (appData[dateStr]?.AM) {
+        payload.push({
+          date: dateStr,
+          timeSlot: 'AM',
+          H: appData[dateStr].AM.H || '',
+          R: appData[dateStr].AM.R || '',
+          D: appData[dateStr].AM.D || '',
+          K: appData[dateStr].AM.K || ''
+        });
+      }
+      if (appData[dateStr]?.PM) {
+        payload.push({
+          date: dateStr,
+          timeSlot: 'PM',
+          H: appData[dateStr].PM.H || '',
+          R: appData[dateStr].PM.R || '',
+          D: appData[dateStr].PM.D || '',
+          K: appData[dateStr].PM.K || ''
+        });
+      }
+      if (appData[dateStr]?.memo) {
+        payload.push({
+          date: dateStr,
+          timeSlot: 'MEMO',
+          line1: appData[dateStr].memo[0] || '',
+          line2: appData[dateStr].memo[1] || '',
+          line3: appData[dateStr].memo[2] || ''
+        });
+      }
+    });
+
+    try {
+      await fetch(GAS_API_URL, {
+        method: "POST",
+        body: JSON.stringify({ data: payload })
+      });
+      alert("データをスプレッドシートに保存しました！");
+      await fetchData();
+      renderCalendar();
+      renderDetails();
+    } catch (e) {
+      alert("保存に失敗しました。");
+      console.error(e);
+    }
+  }
+
+  /* ミニアプリ起動処理（自作アプリだけ別タブで開く版） */
+  function openApp(appType) {
+    if (appType === 'custom') {
+      // 💡 小窓ではなく「新しいタブ」で開くことで、LINEアプリの直接起動を許可させる！
+      window.open('https://kawauso8383-rgb.github.io/a1/', '_blank');
+      return;
+    }
+
+    const overlay = document.getElementById('modalOverlay');
+    const title = document.getElementById('modalTitle');
+    const body = document.getElementById('modalBody');
+
+    if (appType === 'weather') {
+      title.innerText = '🌤️ 天気予報 (久御山町周辺)';
+      body.innerHTML = `
+        <div class="weather-container">
+          <div class="weather-location">📍 現在地：久世郡久御山町</div>
+          <div class="weather-today-box">
+            <div class="today-card">
+              <div class="today-title">今日</div>
+              <div class="today-icon" id="tIcon">☀️</div>
+              <div id="tStatus" style="font-weight:bold;">読み込み中...</div>
+              <div class="today-temp" style="margin-top:6px;">
+                <span class="temp-max" id="tMax">--°C</span> / <span class="temp-min" id="tMin">--°C</span>
+              </div>
+              <div style="font-size:12px; margin-top:4px;">降水確率 <span id="tRain">--%</span></div>
+            </div>
+            <div class="today-card">
+              <div class="today-title">明日</div>
+              <div class="today-icon" id="mIcon">🌤️</div>
+              <div id="mStatus" style="font-weight:bold;">--</div>
+              <div class="today-temp" style="margin-top:6px;">
+                <span class="temp-max" id="mMax">--°C</span> / <span class="temp-min" id="mMin">--°C</span>
+              </div>
+              <div style="font-size:12px; margin-top:4px;">降水確率 <span id="mRain">--%</span></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="hourly-title">⏰ 1時間ごとの詳細予報（24時間）</div>
+            <div class="hourly-scroll" id="hourlyList">
+              <div style="padding:10px; color:#888;">予報を取得しています...</div>
+            </div>
+          </div>
+        </div>
+      `;
+      fetchKumiyamaWeather();
+    } else if (appType === 'google') {
+      title.innerText = '🔍 Google 検索';
+      body.innerHTML = `
+        <div class="google-search-box">
+          <input type="text" id="gQuery" placeholder="検索キーワードを入力..." onkeydown="if(event.key==='Enter') executeGoogleSearch()">
+          <button onclick="executeGoogleSearch()">検索</button>
+        </div>
+      `;
+    }
+
+    overlay.classList.add('active');
+  }
+
+  function closeApp() {
+    document.getElementById('modalOverlay').classList.remove('active');
+  }
+
+  async function fetchKumiyamaWeather() {
+    const lat = 34.895;
+    const lon = 135.753;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,weathercode&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo`;
+
+    try {
+      const res = await fetch(url);
+      const data = await res.json();
+
+      document.getElementById('tIcon').innerText = getWeatherIcon(data.daily.weathercode[0]);
+      document.getElementById('tStatus').innerText = getWeatherLabel(data.daily.weathercode[0]);
+      document.getElementById('tMax').innerText = `${Math.round(data.daily.temperature_2m_max[0])}°C`;
+      document.getElementById('tMin').innerText = `${Math.round(data.daily.temperature_2m_min[0])}°C`;
+      document.getElementById('tRain').innerText = `${data.daily.precipitation_probability_max[0]}%`;
+
+      document.getElementById('mIcon').innerText = getWeatherIcon(data.daily.weathercode[1]);
+      document.getElementById('mStatus').innerText = getWeatherLabel(data.daily.weathercode[1]);
+      document.getElementById('mMax').innerText = `${Math.round(data.daily.temperature_2m_max[1])}°C`;
+      document.getElementById('mMin').innerText = `${Math.round(data.daily.temperature_2m_min[1])}°C`;
+      document.getElementById('mRain').innerText = `${data.daily.precipitation_probability_max[1]}%`;
+
+      const currentHour = new Date().getHours();
+      const hourlyContainer = document.getElementById('hourlyList');
+      hourlyContainer.innerHTML = '';
+
+      for (let i = currentHour; i < currentHour + 24; i++) {
+        const timeStr = `${i % 24}:00`;
+        const temp = Math.round(data.hourly.temperature_2m[i]);
+        const rain = data.hourly.precipitation_probability[i];
+        const code = data.hourly.weathercode[i];
+
+        const card = document.createElement('div');
+        card.className = 'hourly-card';
+        card.innerHTML = `
+          <div class="hourly-time">${timeStr}</div>
+          <div class="hourly-icon">${getWeatherIcon(code)}</div>
+          <div class="hourly-temp">${temp}°C</div>
+          <div class="hourly-rain">💧${rain}%</div>
+        `;
+        hourlyContainer.appendChild(card);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  function getWeatherIcon(code) {
+    if (code === 0) return '☀️';
+    if (code <= 2) return '🌤️';
+    if (code === 3) return '☁️';
+    if (code <= 67) return '🌧️';
+    if (code <= 77) return '❄️';
+    return '⛈️';
+  }
+
+  function getWeatherLabel(code) {
+    if (code === 0) return '快晴';
+    if (code <= 2) return '晴れ時々くもり';
+    if (code === 3) return 'くもり';
+    if (code <= 67) return '雨';
+    return '大雨・荒天';
+  }
+
+  function executeGoogleSearch() {
+    const q = document.getElementById('gQuery').value;
+    if (!q) return;
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank');
+  }
+</script>
+
+</body>
+</html>
